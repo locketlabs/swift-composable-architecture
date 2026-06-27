@@ -492,7 +492,7 @@ public final class TestStore<State: Equatable, Action> {
   /// This is the default timeout used in all methods that take an optional timeout, such as
   /// ``receive(_:timeout:assert:fileID:file:line:column:)-8zqxk`` and
   /// ``finish(timeout:fileID:file:line:column:)-klnc``.
-  public var timeout: Duration
+  public var timeout: UInt64
 
   private let fileID: StaticString
   private let filePath: StaticString
@@ -547,7 +547,7 @@ public final class TestStore<State: Equatable, Action> {
     self.column = column
     self.reducer = reducer
     self.store = Store(initialState: reducer.state) { reducer }
-    self.timeout = .seconds(1)
+    self.timeout = 1 * NSEC_PER_SEC
     self.sharedChangeTracker = sharedChangeTracker
     self.useMainSerialExecutor = true
     self.reducer.store = self
@@ -563,8 +563,39 @@ public final class TestStore<State: Equatable, Action> {
   ///   - filePath: The filePath.
   ///   - line: The line.
   ///   - column: The column.
+  @available(iOS 16, macOS 13, tvOS 16, watchOS 9, *)
   public func finish(
-    timeout duration: Duration? = nil,
+    timeout duration: Duration?,
+    fileID: StaticString = #fileID,
+    file filePath: StaticString = #filePath,
+    line: UInt = #line,
+    column: UInt = #column
+  ) async {
+    await self.finish(
+      timeout: duration?.nanoseconds,
+      fileID: fileID,
+      file: filePath,
+      line: line,
+      column: column
+    )
+  }
+
+  /// Suspends until all in-flight effects have finished, or until it times out.
+  ///
+  /// Can be used to assert that all effects have finished.
+  ///
+  /// > Important: `TestStore.finish()` should only be called once per test store, at the end of the
+  /// > test. Interacting with a finished test store is undefined.
+  ///
+  /// - Parameters:
+  ///   - nanoseconds: The amount of time to wait before asserting.
+  ///   - fileID: The fileID.
+  ///   - filePath: The filePath.
+  ///   - line: The line.
+  ///   - column: The column.
+  @_disfavoredOverload
+  public func finish(
+    timeout nanoseconds: UInt64? = nil,
     fileID: StaticString = #fileID,
     file filePath: StaticString = #filePath,
     line: UInt = #line,
@@ -572,15 +603,14 @@ public final class TestStore<State: Equatable, Action> {
   ) async {
     self.assertNoReceivedActions(fileID: fileID, filePath: filePath, line: line, column: column)
     Task.cancel(id: OnFirstAppearID())
-    let duration = duration ?? self.timeout
-    let clock = ContinuousClock()
-    let deadline = clock.now.advanced(by: duration)
+    let nanoseconds = nanoseconds ?? self.timeout
+    let start = DispatchTime.now().uptimeNanoseconds
     await Task.megaYield()
     while !self.reducer.inFlightEffects.isEmpty {
-      guard clock.now < deadline
+      guard start.distance(to: DispatchTime.now().uptimeNanoseconds) < nanoseconds
       else {
         let timeoutMessage =
-          duration != self.timeout
+          nanoseconds != self.timeout
           ? #"try increasing the duration of this assertion's "timeout""#
           : #"configure this assertion with an explicit "timeout""#
         let suggestion = """
@@ -596,7 +626,7 @@ public final class TestStore<State: Equatable, Action> {
         reportIssueHelper(
           """
           Expected effects to finish, but there are still effects in-flight\
-          \(duration > .zero ? " after \(duration)" : "").
+          \(nanoseconds > 0 ? " after \(Double(nanoseconds) / Double(NSEC_PER_SEC)) seconds" : "").
 
           \(suggestion)
           """,
@@ -1292,18 +1322,19 @@ extension TestStore where Action: Equatable {
   ///   - filePath: The filePath.
   ///   - line: The line.
   ///   - column: The column.
+  @available(iOS 16, macOS 13, tvOS 16, watchOS 9, *)
   public func receive(
     _ expectedAction: Action,
-    timeout duration: Duration? = nil,
+    timeout duration: Duration?,
     assert updateStateToExpectedResult: ((_ state: inout State) throws -> Void)? = nil,
     fileID: StaticString = #fileID,
     file filePath: StaticString = #filePath,
     line: UInt = #line,
     column: UInt = #column
   ) async {
-    await self._receiveExpectedAction(
+    await self.receive(
       expectedAction,
-      timeout: duration,
+      timeout: duration?.nanoseconds,
       assert: updateStateToExpectedResult,
       fileID: fileID,
       file: filePath,
@@ -1312,9 +1343,10 @@ extension TestStore where Action: Equatable {
     )
   }
 
-  private func _receiveExpectedAction(
+  @_disfavoredOverload
+  public func receive(
     _ expectedAction: Action,
-    timeout duration: Duration? = nil,
+    timeout nanoseconds: UInt64? = nil,
     assert updateStateToExpectedResult: ((_ state: inout State) throws -> Void)? = nil,
     fileID: StaticString = #fileID,
     file filePath: StaticString = #filePath,
@@ -1338,7 +1370,7 @@ extension TestStore where Action: Equatable {
       }
       await self.receiveAction(
         matching: { expectedAction == $0 },
-        timeout: duration,
+        timeout: nanoseconds,
         fileID: fileID,
         filePath: filePath,
         line: line,
@@ -1482,19 +1514,19 @@ extension TestStore {
   ///   - filePath: The filePath.
   ///   - line: The line.
   ///   - column: The column.
-  @_disfavoredOverload
+  @available(iOS 16, macOS 13, tvOS 16, watchOS 9, *)
   public func receive(
     _ isMatching: (_ action: Action) -> Bool,
-    timeout duration: Duration? = nil,
+    timeout duration: Duration?,
     assert updateStateToExpectedResult: ((_ state: inout State) throws -> Void)? = nil,
     fileID: StaticString = #fileID,
     file filePath: StaticString = #filePath,
     line: UInt = #line,
     column: UInt = #column
   ) async {
-    await self._receiveMatchingAction(
+    await self.receive(
       isMatching,
-      timeout: duration,
+      timeout: duration?.nanoseconds,
       assert: updateStateToExpectedResult,
       fileID: fileID,
       file: filePath,
@@ -1503,9 +1535,10 @@ extension TestStore {
     )
   }
 
-  private func _receiveMatchingAction(
+  @_disfavoredOverload
+  public func receive(
     _ isMatching: (_ action: Action) -> Bool,
-    timeout duration: Duration? = nil,
+    timeout nanoseconds: UInt64? = nil,
     assert updateStateToExpectedResult: ((_ state: inout State) throws -> Void)? = nil,
     fileID: StaticString = #fileID,
     file filePath: StaticString = #filePath,
@@ -1529,7 +1562,7 @@ extension TestStore {
       }
       await self.receiveAction(
         matching: isMatching,
-        timeout: duration,
+        timeout: nanoseconds,
         fileID: fileID,
         filePath: filePath,
         line: line,
@@ -1584,10 +1617,10 @@ extension TestStore {
   ///   - filePath: The filePath.
   ///   - line: The line.
   ///   - column: The column.
-  @_disfavoredOverload
+  @available(iOS 16, macOS 13, tvOS 16, watchOS 9, *)
   public func receive<Value>(
     _ actionCase: CaseKeyPath<Action, Value>,
-    timeout duration: Duration? = nil,
+    timeout duration: Duration?,
     assert updateStateToExpectedResult: ((_ state: inout State) throws -> Void)? = nil,
     fileID: StaticString = #fileID,
     file filePath: StaticString = #filePath,
@@ -1596,7 +1629,28 @@ extension TestStore {
   ) async {
     await self._receive(
       AnyCasePath(actionCase),
-      timeout: duration,
+      timeout: duration?.nanoseconds,
+      assert: updateStateToExpectedResult,
+      fileID: fileID,
+      file: filePath,
+      line: line,
+      column: column
+    )
+  }
+
+  @_disfavoredOverload
+  public func receive<Value>(
+    _ actionCase: CaseKeyPath<Action, Value>,
+    timeout nanoseconds: UInt64? = nil,
+    assert updateStateToExpectedResult: ((_ state: inout State) throws -> Void)? = nil,
+    fileID: StaticString = #fileID,
+    file filePath: StaticString = #filePath,
+    line: UInt = #line,
+    column: UInt = #column
+  ) async {
+    await self._receive(
+      AnyCasePath(actionCase),
+      timeout: nanoseconds,
       assert: updateStateToExpectedResult,
       fileID: fileID,
       file: filePath,
@@ -1607,7 +1661,7 @@ extension TestStore {
 
   func _receive<Value>(
     _ actionCase: AnyCasePath<Action, Value>,
-    timeout duration: Duration? = nil,
+    timeout nanoseconds: UInt64? = nil,
     assert updateStateToExpectedResult: ((_ state: inout State) throws -> Void)? = nil,
     fileID: StaticString = #fileID,
     file filePath: StaticString = #filePath,
@@ -1631,7 +1685,7 @@ extension TestStore {
       }
       await self.receiveAction(
         matching: { actionCase.extract(from: $0) != nil },
-        timeout: duration,
+        timeout: nanoseconds,
         fileID: fileID,
         filePath: filePath,
         line: line,
@@ -1679,11 +1733,35 @@ extension TestStore {
   ///   - filePath: The filePath.
   ///   - line: The line.
   ///   - column: The column.
+  @available(iOS 16, macOS 13, tvOS 16, watchOS 9, *)
+  public func receive<Value: Equatable>(
+    _ actionCase: CaseKeyPath<Action, Value>,
+    _ value: Value,
+    timeout duration: Duration?,
+    assert updateStateToExpectedResult: ((_ state: inout State) throws -> Void)? = nil,
+    fileID: StaticString = #fileID,
+    file filePath: StaticString = #filePath,
+    line: UInt = #line,
+    column: UInt = #column
+  ) async
+  where Action: CasePathable {
+    await self.receive(
+      actionCase,
+      value,
+      timeout: duration?.nanoseconds,
+      assert: updateStateToExpectedResult,
+      fileID: fileID,
+      file: filePath,
+      line: line,
+      column: column
+    )
+  }
+
   @_disfavoredOverload
   public func receive<Value: Equatable>(
     _ actionCase: CaseKeyPath<Action, Value>,
     _ value: Value,
-    timeout duration: Duration? = nil,
+    timeout nanoseconds: UInt64? = nil,
     assert updateStateToExpectedResult: ((_ state: inout State) throws -> Void)? = nil,
     fileID: StaticString = #fileID,
     file filePath: StaticString = #filePath,
@@ -1710,7 +1788,7 @@ extension TestStore {
       }
       await self.receiveAction(
         matching: { actionCase.extract(from: $0) != nil },
-        timeout: duration,
+        timeout: nanoseconds,
         fileID: fileID,
         filePath: filePath,
         line: line,
@@ -1841,17 +1919,16 @@ extension TestStore {
 
   private func receiveAction(
     matching predicate: (Action) -> Bool,
-    timeout duration: Duration?,
+    timeout nanoseconds: UInt64?,
     fileID: StaticString,
     filePath: StaticString,
     line: UInt,
     column: UInt
   ) async {
-    let duration = duration ?? self.timeout
-    let clock = ContinuousClock()
-    let deadline = clock.now.advanced(by: duration)
+    let nanoseconds = nanoseconds ?? self.timeout
 
     await Task.megaYield()
+    let start = DispatchTime.now().uptimeNanoseconds
     while !Task.isCancelled {
       await Task.detached(priority: .background) { await Task.yield() }.value
 
@@ -1864,7 +1941,7 @@ extension TestStore {
         else { return }
       }
 
-      guard clock.now < deadline
+      guard start.distance(to: DispatchTime.now().uptimeNanoseconds) < nanoseconds
       else {
         let suggestion: String
         if self.reducer.inFlightEffects.isEmpty {
@@ -1874,7 +1951,7 @@ extension TestStore {
             """
         } else {
           let timeoutMessage =
-            duration != self.timeout
+            nanoseconds != self.timeout
             ? #"try increasing the duration of this assertion's "timeout""#
             : #"configure this assertion with an explicit "timeout""#
           suggestion = """
@@ -1892,7 +1969,7 @@ extension TestStore {
           """
           Expected to receive \(self.exhaustivity == .on ? "an action" : "a matching action"), but \
           received none\
-          \(duration > .zero ? " after \(duration)" : "").
+          \(nanoseconds > 0 ? " after \(Double(nanoseconds) / Double(NSEC_PER_SEC)) seconds" : "").
 
           \(suggestion)
           """,
@@ -2327,11 +2404,16 @@ extension TestStore where Action: BindableAction, State == Action.State {
 /// See ``StoreTask`` for the analog provided to ``Store``.
 public struct TestStoreTask: Hashable, Sendable {
   fileprivate let rawValue: Task<Void, Never>?
-  fileprivate let timeout: Duration
+  fileprivate let timeout: UInt64
 
-  @_spi(Canary) public init(rawValue: Task<Void, Never>?, timeout: Duration) {
+  @_spi(Canary) public init(rawValue: Task<Void, Never>?, timeout: UInt64) {
     self.rawValue = rawValue
     self.timeout = timeout
+  }
+
+  @_spi(Canary) @available(iOS 16, macOS 13, tvOS 16, watchOS 9, *)
+  public init(rawValue: Task<Void, Never>?, timeout: Duration) {
+    self.init(rawValue: rawValue, timeout: timeout.nanoseconds)
   }
 
   /// Cancels the underlying task and waits for it to finish.
@@ -2362,20 +2444,46 @@ public struct TestStoreTask: Hashable, Sendable {
   ///   - filePath: The filePath.
   ///   - line: The line.
   ///   - column: The column.
+  @available(iOS 16, macOS 13, tvOS 16, watchOS 9, *)
   public func finish(
-    timeout duration: Duration? = nil,
+    timeout duration: Duration?,
     fileID: StaticString = #fileID,
     file filePath: StaticString = #filePath,
     line: UInt = #line,
     column: UInt = #column
   ) async {
-    let duration = duration ?? self.timeout
+    await self.finish(
+      timeout: duration?.nanoseconds,
+      fileID: fileID,
+      file: filePath,
+      line: line,
+      column: column
+    )
+  }
+
+  /// Asserts the underlying task finished.
+  ///
+  /// - Parameters:
+  ///   - nanoseconds: The amount of time to wait before asserting.
+  ///   - fileID: The fileID.
+  ///   - filePath: The filePath.
+  ///   - line: The line.
+  ///   - column: The column.
+  @_disfavoredOverload
+  public func finish(
+    timeout nanoseconds: UInt64? = nil,
+    fileID: StaticString = #fileID,
+    file filePath: StaticString = #filePath,
+    line: UInt = #line,
+    column: UInt = #column
+  ) async {
+    let nanoseconds = nanoseconds ?? self.timeout
     await Task.megaYield()
     do {
       try await withThrowingTaskGroup(of: Void.self) { group in
         group.addTask { await self.rawValue?.cancellableValue }
         group.addTask {
-          try await Task.sleep(for: duration)
+          try await Task.sleep(nanoseconds: nanoseconds)
           throw CancellationError()
         }
         try await group.next()
@@ -2383,7 +2491,7 @@ public struct TestStoreTask: Hashable, Sendable {
       }
     } catch {
       let timeoutMessage =
-        duration != self.timeout
+        nanoseconds != self.timeout
         ? #"try increasing the duration of this assertion's "timeout""#
         : #"configure this assertion with an explicit "timeout""#
       let suggestion = """
@@ -2400,7 +2508,7 @@ public struct TestStoreTask: Hashable, Sendable {
       reportIssue(
         """
         Expected task to finish, but it is still in-flight\
-        \(duration > .zero ? " after \(duration)" : "").
+        \(nanoseconds > 0 ? " after \(Double(nanoseconds) / Double(NSEC_PER_SEC)) seconds" : "").
 
         \(suggestion)
         """,
@@ -2571,6 +2679,14 @@ public enum Exhaustivity: Equatable, Sendable {
 
   /// Non-exhaustive assertions.
   public static let off = Self.off(showSkippedAssertions: false)
+}
+
+@available(iOS 16, macOS 13, tvOS 16, watchOS 9, *)
+extension Duration {
+  fileprivate var nanoseconds: UInt64 {
+    UInt64(self.components.seconds) * NSEC_PER_SEC
+      + UInt64(self.components.attoseconds) / 1_000_000_000
+  }
 }
 
 extension TestStore {

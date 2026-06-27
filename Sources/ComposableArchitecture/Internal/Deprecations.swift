@@ -565,6 +565,7 @@ private final class _IfLetCore<Base: Core<Wrapped?, Action>, Wrapped, Action>: C
     "Use 'NavigationStack.init(path:)' with a store scoped from observable state, instead. For more information, see the following article: https://swiftpackageindex.com/pointfreeco/swift-composable-architecture/main/documentation/composablearchitecture/migratingto1.7#Replacing-NavigationStackStore-with-NavigationStack]"
 )
 
+@available(iOS 16, macOS 13, tvOS 16, watchOS 9, *)
 public struct NavigationStackStore<State, Action, Root: View, Destination: View>: View {
   private let root: Root
   private let destination: (StackState<State>.Component) -> Destination
@@ -1643,6 +1644,7 @@ extension View {
     }
   }
 
+  @available(iOS 16, macOS 13, tvOS 16, watchOS 9, *)
   @preconcurrency @MainActor
   public func navigationDestination<State, Action, Destination: View>(
     store: Store<PresentationState<State>, PresentationAction<Action>>,
@@ -2452,6 +2454,7 @@ extension View {
     }
   #endif
 
+  @available(iOS 16, macOS 13, tvOS 16, watchOS 9, *)
   @available(
     *,
     deprecated,
@@ -2865,7 +2868,7 @@ extension StackState {
 }
 
 extension TestStore {
-  @_disfavoredOverload
+  @available(iOS 16, macOS 13, tvOS 16, watchOS 9, *)
   @available(
     *,
     deprecated,
@@ -2874,7 +2877,7 @@ extension TestStore {
   )
   public func receive<Value>(
     _ actionCase: AnyCasePath<Action, Value>,
-    timeout duration: Duration? = nil,
+    timeout duration: Duration?,
     assert updateStateToExpectedResult: ((_ state: inout State) throws -> Void)? = nil,
     fileID: StaticString = #fileID,
     file filePath: StaticString = #filePath,
@@ -2883,7 +2886,34 @@ extension TestStore {
   ) async {
     await self._receive(
       actionCase,
-      timeout: duration,
+      timeout: duration?.nanoseconds,
+      assert: updateStateToExpectedResult,
+      fileID: fileID,
+      file: filePath,
+      line: line,
+      column: column
+    )
+  }
+
+  @available(
+    *,
+    deprecated,
+    message:
+      "Use the version of this operator with case key paths, instead. See the following migration guide for more information: https://swiftpackageindex.com/pointfreeco/swift-composable-architecture/main/documentation/composablearchitecture/migratingto1.4#Using-case-key-paths"
+  )
+  @_disfavoredOverload
+  public func receive<Value>(
+    _ actionCase: AnyCasePath<Action, Value>,
+    timeout nanoseconds: UInt64? = nil,
+    assert updateStateToExpectedResult: ((_ state: inout State) throws -> Void)? = nil,
+    fileID: StaticString = #fileID,
+    file filePath: StaticString = #filePath,
+    line: UInt = #line,
+    column: UInt = #column
+  ) async {
+    await self._receive(
+      actionCase,
+      timeout: nanoseconds,
       assert: updateStateToExpectedResult,
       fileID: fileID,
       file: filePath,
@@ -3091,193 +3121,11 @@ extension TaskResult {
   }
 }
 
-extension TestStore {
-  @available(
-    *,
-    deprecated,
-    message: "Use the overload that takes a 'Duration' timeout, instead."
-  )
-  @_disfavoredOverload
-  public func finish(
-    timeout nanoseconds: UInt64,
-    fileID: StaticString = #fileID,
-    file filePath: StaticString = #filePath,
-    line: UInt = #line,
-    column: UInt = #column
-  ) async {
-    await self.finish(
-      timeout: Duration(nanoseconds: nanoseconds),
-      fileID: fileID,
-      file: filePath,
-      line: line,
-      column: column
-    )
-  }
-
-  @available(
-    *,
-    deprecated,
-    message: "Use the overload that takes a 'Duration' timeout, instead."
-  )
-  @_disfavoredOverload
-  public func receive(
-    _ expectedAction: Action,
-    timeout nanoseconds: UInt64,
-    assert updateStateToExpectedResult: ((_ state: inout State) throws -> Void)? = nil,
-    fileID: StaticString = #fileID,
-    file filePath: StaticString = #filePath,
-    line: UInt = #line,
-    column: UInt = #column
-  ) async
-  where Action: Equatable {
-    await self.receive(
-      expectedAction,
-      timeout: Duration(nanoseconds: nanoseconds),
-      assert: updateStateToExpectedResult,
-      fileID: fileID,
-      file: filePath,
-      line: line,
-      column: column
-    )
-  }
-
-  @available(
-    *,
-    deprecated,
-    message: "Use the overload that takes a 'Duration' timeout, instead."
-  )
-  @_disfavoredOverload
-  public func receive(
-    _ isMatching: (_ action: Action) -> Bool,
-    timeout nanoseconds: UInt64,
-    assert updateStateToExpectedResult: ((_ state: inout State) throws -> Void)? = nil,
-    fileID: StaticString = #fileID,
-    file filePath: StaticString = #filePath,
-    line: UInt = #line,
-    column: UInt = #column
-  ) async {
-    await self.receive(
-      isMatching,
-      timeout: Duration(nanoseconds: nanoseconds),
-      assert: updateStateToExpectedResult,
-      fileID: fileID,
-      file: filePath,
-      line: line,
-      column: column
-    )
-  }
-
-  @available(
-    *,
-    deprecated,
-    message: "Use the overload that takes a 'Duration' timeout, instead."
-  )
-  @_disfavoredOverload
-  public func receive<Value>(
-    _ actionCase: CaseKeyPath<Action, Value>,
-    timeout nanoseconds: UInt64,
-    assert updateStateToExpectedResult: ((_ state: inout State) throws -> Void)? = nil,
-    fileID: StaticString = #fileID,
-    file filePath: StaticString = #filePath,
-    line: UInt = #line,
-    column: UInt = #column
-  ) async {
-    await self._receive(
-      AnyCasePath(actionCase),
-      timeout: Duration(nanoseconds: nanoseconds),
-      assert: updateStateToExpectedResult,
-      fileID: fileID,
-      file: filePath,
-      line: line,
-      column: column
-    )
-  }
-
-  @available(
-    *,
-    deprecated,
-    message: "Use the overload that takes a 'Duration' timeout, instead."
-  )
-  @_disfavoredOverload
-  public func receive<Value: Equatable>(
-    _ actionCase: CaseKeyPath<Action, Value>,
-    _ value: Value,
-    timeout nanoseconds: UInt64,
-    assert updateStateToExpectedResult: ((_ state: inout State) throws -> Void)? = nil,
-    fileID: StaticString = #fileID,
-    file filePath: StaticString = #filePath,
-    line: UInt = #line,
-    column: UInt = #column
-  ) async
-  where Action: CasePathable {
-    await self.receive(
-      actionCase,
-      value,
-      timeout: Duration(nanoseconds: nanoseconds),
-      assert: updateStateToExpectedResult,
-      fileID: fileID,
-      file: filePath,
-      line: line,
-      column: column
-    )
-  }
-
-  @available(
-    *,
-    deprecated,
-    message: "Use the overload that takes a 'Duration' timeout, instead."
-  )
-  @_disfavoredOverload
-  public func receive<Value>(
-    _ actionCase: AnyCasePath<Action, Value>,
-    timeout nanoseconds: UInt64,
-    assert updateStateToExpectedResult: ((_ state: inout State) throws -> Void)? = nil,
-    fileID: StaticString = #fileID,
-    file filePath: StaticString = #filePath,
-    line: UInt = #line,
-    column: UInt = #column
-  ) async {
-    await self._receive(
-      actionCase,
-      timeout: Duration(nanoseconds: nanoseconds),
-      assert: updateStateToExpectedResult,
-      fileID: fileID,
-      file: filePath,
-      line: line,
-      column: column
-    )
-  }
-}
-
-extension TestStoreTask {
-  @available(
-    *,
-    deprecated,
-    message: "Use the overload that takes a 'Duration' timeout, instead."
-  )
-  @_disfavoredOverload
-  public func finish(
-    timeout nanoseconds: UInt64,
-    fileID: StaticString = #fileID,
-    file filePath: StaticString = #filePath,
-    line: UInt = #line,
-    column: UInt = #column
-  ) async {
-    await self.finish(
-      timeout: Duration(nanoseconds: nanoseconds),
-      fileID: fileID,
-      file: filePath,
-      line: line,
-      column: column
-    )
-  }
-}
-
+@available(iOS 16, macOS 13, tvOS 16, watchOS 9, *)
 extension Duration {
-  fileprivate init(nanoseconds: UInt64) {
-    self =
-      .seconds(Int64(nanoseconds / NSEC_PER_SEC))
-      + .nanoseconds(Int64(nanoseconds % NSEC_PER_SEC))
+  fileprivate var nanoseconds: UInt64 {
+    UInt64(self.components.seconds) * NSEC_PER_SEC
+      + UInt64(self.components.attoseconds) / 1_000_000_000
   }
 }
 
