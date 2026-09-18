@@ -6,7 +6,7 @@ import PackageDescription
 let package = Package(
   name: "swift-composable-architecture",
   platforms: [
-    .iOS(.v16),
+    .iOS(.v15),
     .macOS(.v13),
     .tvOS(.v16),
     .watchOS(.v9),

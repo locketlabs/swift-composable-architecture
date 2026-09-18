@@ -210,6 +210,7 @@ extension UIBindable {
   }
 }
 
+@available(iOS 16, macOS 13, tvOS 16, watchOS 9, *)
 extension NavigationStack {
   /// Drives a navigation stack with a store.
   ///
@@ -253,6 +254,7 @@ extension NavigationStack {
   }
 }
 
+@available(iOS 16, macOS 13, tvOS 16, watchOS 9, *)
 public struct _NavigationDestinationViewModifier<
   State: ObservableState, Action, Destination: View
 >:
@@ -321,6 +323,7 @@ extension Store {
   }
 }
 
+@available(iOS 16, macOS 13, tvOS 16, watchOS 9, *)
 extension NavigationLink where Destination == Never {
   /// Creates a navigation link that presents the view corresponding to an element of
   /// ``StackState``.
